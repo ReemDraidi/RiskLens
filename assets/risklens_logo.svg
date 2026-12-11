@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="48" viewBox="0 0 220 48">
+  <rect x="2" y="4" width="40" height="40" rx="11" fill="#6E2639"/>
+  <g fill="none" stroke="#FFFDF8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="20" cy="22" r="8.5"/><path d="M26.5 28.5L33 35"/><path d="M15.8 22.6l2.8 2.8 4.6-5.4"/>
+  </g>
+  <text x="54" y="32" font-family="Georgia, 'Times New Roman', serif" font-size="25" font-weight="700" fill="#2B2822">RiskLens</text>
+</svg>

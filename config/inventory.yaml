@@ -1,0 +1,84 @@
+# =====================================================================
+# Domain: Inventory & Stock
+# Everything here can be changed WITHOUT touching the Python code.
+# =====================================================================
+domain: inventory
+title: Inventory & Stock
+description: >
+  Stock counts: expected (book) quantity vs. physically counted quantity per
+  product and count date, and who counted.
+
+# ---------------------------------------------------------------------
+# 1. Canonical fields and how to recognise them in any CSV
+# ---------------------------------------------------------------------
+fields:
+  count_date:   {type: date, detect: date, required: true, aliases: [date, stocktake_date, inventory_date, week, تاريخ_الجرد]}
+  location:     {type: text, detect: low_cardinality_text, default: Main site, aliases: [store, branch, warehouse, site, فرع, مستودع]}
+  sku:          {type: id, detect: code, required: true, aliases: [item_code, product_id, material, article, صنف]}
+  category:     {type: text, detect: low_cardinality_text, aliases: [product_category, item_group, group, فئة]}
+  unit_cost:    {type: number, detect: amount, aliases: [cost, unit_price, price, تكلفة]}
+  opening_qty:  {type: number, aliases: [opening, opening_stock, start_qty]}
+  received_qty: {type: number, aliases: [received, receipts, qty_in]}
+  sold_qty:     {type: number, aliases: [sold, sales_qty, qty_out, issued]}
+  expected_qty: {type: number, required: true, or: [opening_qty], aliases: [book_qty, system_qty, expected, book_stock, الرصيد_الدفتري]}
+  counted_qty:  {type: number, required: true, aliases: [counted, physical_qty, actual_qty, count, الجرد_الفعلي]}
+  counted_by:   {type: id, detect: code, aliases: [counter, clerk, employee, user, موظف]}
+  label:        {type: number, detect: binary, aliases: [is_injected_anomaly, is_fraud, label]}
+  label_type:   {type: text, detect: sparse_text, aliases: [anomaly_type, fraud_type]}
+
+# ---------------------------------------------------------------------
+# 2. Settings
+# ---------------------------------------------------------------------
+settings:
+  label_types:
+    stock_count: [IN1, IN3]
+    clerk_week: [IN2]
+
+alert_rate:
+  stock_count: 0.003
+  clerk_week: 0.05
+
+detector_agreement_percentile: 0.99   # a detector 'agrees' (1 confidence point)
+detector_strong_percentile: 0.999    # strong agreement (2 points)
+detectors: [isolation_forest, robust_z]
+
+# Plain-language names of the indicators (shown in the app)
+labels:
+  shortage_rate: "Missing stock"
+  surplus_rate: "Stock above what is possible"
+  log_shortage_value: "Value of missing stock"
+  loss_rate_vs_store: "Losses in recent counts vs. store"
+  short_share_vs_store: "Counts with missing items vs. store"
+  shortage_value_rate: "Missing stock in this count"
+
+# ---------------------------------------------------------------------
+# 3. Explanations
+# ---------------------------------------------------------------------
+explanations:
+  shortage_rate: "{shortage_units:.0f} of {expected_qty:.0f} expected units are missing ({shortage_rate:.0%}); usual loss for this item is {usual_shortage_rate:.1%}."
+  surplus_rate: "Counted {counted_qty:.0f} units but only {expected_qty:.0f} could be in stock ({surplus_units:.0f} more than possible)."
+  log_shortage_value: "Missing stock is worth {shortage_value:,.2f}."
+  loss_rate_vs_store: "Over the last 4 counts by this person, {loss_rate_4:.1%} of stock value went missing; usual for this store is {usual_loss_rate:.1%}."
+  short_share_vs_store: "{short_share_4:.0%} of this person's last counts showed missing items; usual for this store is {usual_short_share:.0%}."
+  shortage_value_rate: "{shortage_units:.0f} units ({shortage_value:,.2f}) missing in this count."
+
+# ---------------------------------------------------------------------
+# 4. Rules
+# ---------------------------------------------------------------------
+rules:
+  - id: INV-01
+    name: Large unexplained shortage
+    level: stock_count
+    when: "shortage_rate > 0.15 and shortage_units >= 3"
+    category: risk_indicator
+    severity: high
+    covers: [shortage_rate]
+    explain: "{shortage_units:.0f} units ({shortage_rate:.0%}) missing with no recorded reason."
+  - id: INV-02
+    name: Count higher than possible
+    level: stock_count
+    when: "surplus_rate > 0.15 and surplus_units >= 3"
+    category: policy_violation
+    severity: high
+    covers: [surplus_rate]
+    explain: "Counted {surplus_units:.0f} units more than could be in stock: the count or earlier records are wrong."

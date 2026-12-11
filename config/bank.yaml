@@ -1,0 +1,97 @@
+# =====================================================================
+# Domain: Bank Payments & Transfers
+# Everything here can be changed WITHOUT touching the Python code.
+# Tested on PaySim (mobile-money simulator, Kaggle "paysim1"): its fraud
+# labels were produced by the simulator, not by this project.
+# =====================================================================
+domain: bank
+title: Bank Payments & Transfers
+description: >
+  Money movements: transfers, cash-outs and payments, with the sender's
+  balance before and after, and the receiver.
+
+# ---------------------------------------------------------------------
+# 1. Canonical fields and how to recognise them in any CSV
+# ---------------------------------------------------------------------
+fields:
+  transaction_id: {type: id, aliases: [txn_id, transaction_no, reference, ref, رقم_الحركة]}
+  timestamp:      {type: datetime, detect: datetime, required: true, or: [step], aliases: [datetime, date_time, created_at, transaction_time, value_date, تاريخ, التاريخ, تاريخ_العملية, تاريخ_الحركة, وقت_العملية],
+                   help: "Map a date/time column, or an hour-number column such as PaySim's 'step'."}
+  step:           {type: number, aliases: [step, hour_index, hour_no, الساعة, رقم_الساعة]}
+  tx_type:        {type: category, detect: values, default: transfer, aliases: [type, transaction_type, operation, channel_type, نوع_الحركة, نوع_العملية, نوع_التحويل]}
+  amount:         {type: number, detect: amount, required: true, aliases: [amount, value, transaction_amount, مبلغ, قيمة_العملية]}
+  account_id:     {type: id, required: true, aliases: [nameOrig, sender, sender_account, customer_id, account, from_account, حساب_المرسل, الحساب, رقم_الحساب, حساب_العميل, المرسل]}
+  balance_before: {type: number, required: true, aliases: [oldbalanceOrg, old_balance, balance_before, opening_balance, الرصيد_قبل, رصيد_قبل, الرصيد_السابق]}
+  balance_after:  {type: number, aliases: [newbalanceOrig, new_balance, balance_after, closing_balance, الرصيد_بعد, رصيد_بعد, الرصيد_الجديد]}
+  receiver_id:    {type: id, aliases: [nameDest, receiver, beneficiary, to_account, payee, حساب_المستلم, المستفيد, المستلم, حساب_المستفيد]}
+  # Shown to the analyst only, NOT used by the models (simulator side effects in PaySim)
+  receiver_balance_before: {type: number, aliases: [oldbalanceDest, receiver_old_balance, رصيد_المستفيد_قبل, رصيد_المستلم_قبل]}
+  receiver_balance_after:  {type: number, aliases: [newbalanceDest, receiver_new_balance, رصيد_المستفيد_بعد, رصيد_المستلم_بعد]}
+  system_flag:    {type: number, aliases: [isFlaggedFraud, flagged, existing_flag]}
+  location:       {type: text, default: All accounts, aliases: [branch, region, فرع]}
+  # Optional: known labels, used ONLY to evaluate the methods (never as model input)
+  label:          {type: number, detect: binary, aliases: [isFraud, is_fraud, fraud, label]}
+  label_type:     {type: text, detect: sparse_text, aliases: [fraud_type, anomaly_type]}
+
+# ---------------------------------------------------------------------
+# 2. Category values: different banks use different words
+# ---------------------------------------------------------------------
+values:
+  tx_type:
+    transfer: [TRANSFER, transfer, wire, wire_transfer, p2p, تحويل, حوالة, تحويل_بنكي]
+    cash_out: [CASH_OUT, cash_out, cashout, withdrawal, atm, سحب, سحب_نقدي, صراف_آلي]
+    cash_in:  [CASH_IN, cash_in, deposit, cashin, إيداع, ايداع, إيداع_نقدي, ايداع_نقدي]
+    payment:  [PAYMENT, payment, purchase, merchant, bill, دفع, دفعة, شراء, فاتورة]
+    debit:    [DEBIT, debit, direct_debit, خصم, خصم_مباشر]
+
+# ---------------------------------------------------------------------
+# 3. Settings
+# ---------------------------------------------------------------------
+settings:
+  step_start: "2025-01-01"      # PaySim only has hour numbers: hour 1 is placed at this date
+  active_from_hour: 7           # usual active time of day for customers
+  active_to_hour: 22
+  large_amount: 200000          # used by rule BNK-02
+
+alert_rate:
+  payment: 0.003                # about 2x the fraud rate in PaySim (0.13%)
+
+detector_agreement_percentile: 0.99
+detector_strong_percentile: 0.999
+detectors: [isolation_forest, robust_z]
+
+labels:
+  amount_vs_type: "Amount vs. usual for this type"
+  share_of_balance: "Share of the balance sent"
+  emptied_account: "Account emptied"
+  night_activity: "Activity at night"
+
+# ---------------------------------------------------------------------
+# 4. Explanations
+# ---------------------------------------------------------------------
+explanations:
+  amount_vs_type: "{tx_type} of {amount:,.2f}; the usual {tx_type} is about {usual_amount:,.2f}."
+  share_of_balance: "Sent {share_of_balance:.0%} of the available balance ({balance_before:,.2f})."
+  emptied_account: "The account had {balance_before:,.2f} and {amount:,.2f} left it: the balance is now {balance_after:,.2f}."
+  night_activity: "Made at {hour:.0f}:00, outside the usual active hours ({active_from_hour}:00-{active_to_hour}:00)."
+
+# ---------------------------------------------------------------------
+# 5. Rules
+# ---------------------------------------------------------------------
+rules:
+  - id: BNK-01
+    name: Account emptied by a transfer or cash-out
+    level: payment
+    when: "emptied_account == 1 and money_leaves"
+    category: risk_indicator
+    severity: high
+    covers: [emptied_account, share_of_balance]
+    explain: "The whole balance ({balance_before:,.2f}) left the account in one {tx_type}: a typical sign of a taken-over account."
+  - id: BNK-02
+    name: Large transfer at night
+    level: payment
+    when: "money_leaves and night_activity > 0 and amount > large_amount"
+    category: risk_indicator
+    severity: medium
+    covers: [night_activity]
+    explain: "{tx_type} of {amount:,.2f} at {hour:.0f}:00, at night and above {large_amount:,.0f}."

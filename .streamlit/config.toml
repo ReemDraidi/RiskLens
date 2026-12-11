@@ -1,0 +1,15 @@
+# RiskLens visual theme: light ivory background with a burgundy accent.
+# Change the colours here to restyle the whole application.
+[theme]
+base = "light"
+primaryColor = "#6E2639"              # burgundy: buttons, links, selected items
+backgroundColor = "#FAF7F0"           # light ivory page background
+secondaryBackgroundColor = "#F3EDE2"  # sidebar and input fields
+textColor = "#2B2822"                 # dark warm grey text
+font = "sans serif"
+
+[client]
+toolbarMode = "minimal"               # hide Streamlit's developer menu and Deploy button
+
+[server]
+maxUploadSize = 200

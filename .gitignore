@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+# Data: too large for GitHub, rebuilt by the 0*_*.py scripts
+data/raw/
+data/processed/
+data/real/
+data/*.db
+data/mapping_profiles.json
+*.csv.gz
+*.parquet
+# ...except the small demo copy the online demo uses
+!demo_data/*.csv.gz
+# Old experiments and personal documents
+_old/
+archive/
+docs/*.pdf
+docs/*.docx
+# Local test outputs
+test_inputs/backup*/
+test_inputs/screens/
+test_inputs/variants/
+test_inputs/labelled_*.csv
+test_inputs/*_before_*.md
+test_arabic_local_format.xlsx
+# Secrets (never commit)
+.streamlit/secrets.toml
+.env
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

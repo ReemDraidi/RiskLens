@@ -1,0 +1,140 @@
+# =====================================================================
+# Domain: Procurement & Purchasing
+# Everything here can be changed WITHOUT touching the Python code.
+# =====================================================================
+domain: procurement
+title: Procurement & Purchasing
+description: >
+  Purchase-order lines with the procure-to-pay trail (ordered, received,
+  invoiced): prices, quantities, approvals, invoices and suppliers.
+
+# ---------------------------------------------------------------------
+# 1. Canonical fields and how to recognise them in any CSV
+#    detect: what the VALUES look like, used for automatic matching
+# ---------------------------------------------------------------------
+fields:
+  po_id:          {type: id, detect: repeating_id, required: true, aliases: [PO, PO number, po_no, purchase_order, order_id, order_no, رقم_الطلب]}
+  order_date:     {type: date, detect: date, required: true, aliases: [PO date, order date, date, created_at, تاريخ_الطلب]}
+  location:       {type: text, detect: low_cardinality_text, default: Main site, aliases: [store, branch, site, plant, department, cost_center, فرع]}
+  supplier_id:    {type: id, detect: code, required: true, aliases: [supplier, vendor, vendor_id, vendor_no, supplier_code, مورد]}
+  category:       {type: text, detect: low_cardinality_text, aliases: [product_category, commodity, item_group, group, فئة]}
+  sku:            {type: id, detect: code, required: true, aliases: [item_code, product_id, material, material_no, article, صنف]}
+  qty_ordered:    {type: number, detect: small_integer, required: true, aliases: [quantity, qty, order_qty, ordered_qty, كمية]}
+  unit_price:     {type: number, detect: amount, required: true, aliases: [price, net_price, unit_cost, سعر]}
+  line_total:     {type: number, detect: amount, aliases: [amount, net_value, line_amount, value, total]}
+  requested_by:   {type: id, detect: code, aliases: [buyer, requester, created_by, purchaser, employee, موظف]}
+  approved_by:    {type: text, aliases: [approver, approval, released_by, authorised_by]}
+  qty_received:   {type: number, detect: small_integer, aliases: [received_qty, gr_qty, goods_receipt_qty, delivered_qty]}
+  invoice_id:     {type: id, detect: repeating_id, aliases: [invoice, invoice_no, invoice_number, bill_no, فاتورة]}
+  invoice_date:   {type: date, detect: date, aliases: [bill_date, posting_date]}
+  invoice_qty:    {type: number, detect: small_integer, aliases: [invoiced_qty, billed_qty]}
+  invoice_amount: {type: number, detect: amount, aliases: [invoiced_amount, invoice_value, billed_amount]}
+  # Optional: known labels, used ONLY to evaluate the methods (never as model input)
+  label:          {type: number, detect: binary, aliases: [is_injected_anomaly, is_fraud, label]}
+  label_type:     {type: text, detect: sparse_text, aliases: [anomaly_type, fraud_type]}
+
+# ---------------------------------------------------------------------
+# 2. Business settings
+# ---------------------------------------------------------------------
+settings:
+  approval_limit: 2500        # orders at or above this total need approval
+  label_types:                # which known anomaly types belong to each level (evaluation only)
+    purchase_line: [PR2, PR3, PR4, PR5]
+    purchase_order: [PR1, PR8]
+    supplier_month: [PR6, PR7]
+
+alert_rate:
+  purchase_line: 0.005
+  purchase_order: 0.01
+  supplier_month: 0.02
+
+detector_agreement_percentile: 0.99   # a detector 'agrees' (1 confidence point)
+detector_strong_percentile: 0.999    # strong agreement (2 points)
+detectors: [isolation_forest, robust_z]
+
+# Plain-language names of the indicators (shown in the app)
+labels:
+  price_premium: "Price above usual"
+  qty_vs_usual: "Quantity vs. usual order"
+  receipt_gap: "Invoiced but not received"
+  duplicate_count: "Same invoice seen before"
+  log_line_total: "Line value"
+  log_po_total: "Order total"
+  missing_approval: "Missing approval"
+  split_signal: "Orders just under the limit"
+  combined_vs_limit: "Combined orders vs. limit"
+  orders_2d: "Orders to one supplier in 2 days"
+  spend_vs_usual: "Monthly spend vs. usual"
+  main_share_drop: "Shift away from usual supplier"
+  price_index_vs_usual: "Prices vs. usual level"
+
+# ---------------------------------------------------------------------
+# 3. Explanations: one sentence per indicator (values come from the record)
+# ---------------------------------------------------------------------
+explanations:
+  price_premium: "Unit price {unit_price:,.2f} is {price_premium:.0%} above the usual price for {sku} ({typical_price:,.2f})."
+  qty_vs_usual: "Ordered {qty_ordered:.0f} units of {sku}; this site usually orders {typical_qty:.0f}."
+  receipt_gap: "Invoiced {invoice_qty:.0f} units but only {qty_received:.0f} were received ({missing_value:,.2f} paid for missing goods)."
+  duplicate_count: "Same supplier, item, quantity and amount ({invoice_amount:,.2f}) was already invoiced in the last 45 days under another invoice number."
+  log_line_total: "Line value {line_total:,.2f} is unusually high."
+  log_po_total: "Order total {po_total:,.2f} is unusually high."
+  missing_approval: "Order total {po_total:,.2f} is above the approval limit ({limit:,.0f}) but has no approver."
+  split_signal: "{orders_2d:.0f} orders to the same supplier by the same person within 2 days, each just under the approval limit."
+  combined_vs_limit: "Orders to this supplier within 2 days total {combined_total:,.2f}, {combined_vs_limit:.1f}x the approval limit."
+  orders_2d: "{orders_2d:.0f} orders to the same supplier within 2 days."
+  spend_vs_usual: "{category} spending this month was {spend:,.0f}, {spend_vs_usual:.1f}x the usual month ({usual_spend:,.0f})."
+  main_share_drop: "Usual main supplier received {main_supplier_share:.0%} of spending (normally {usual_main_share:.0%}); most went to {top_supplier}."
+  price_index_vs_usual: "Prices paid this month were {price_index_vs_usual:.0%} above the usual level for this category."
+
+# ---------------------------------------------------------------------
+# 4. Rules (add, edit or disable without changing code)
+# ---------------------------------------------------------------------
+rules:
+  - id: PRC-01
+    name: Large order without approval
+    level: purchase_order
+    when: "missing_approval == 1"
+    category: policy_violation
+    severity: high
+    covers: [missing_approval]
+    explain: "Order total {po_total:,.2f} is above the approval limit ({limit:,.0f}) but was not approved."
+  - id: PRC-02
+    name: Possible order splitting
+    level: purchase_order
+    when: "orders_2d >= 3 and just_under_limit == 1 and combined_vs_limit >= 1"
+    category: risk_indicator
+    severity: high
+    covers: [split_signal, combined_vs_limit, orders_2d]
+    explain: "{orders_2d:.0f} orders to the same supplier within 2 days, each under the limit but {combined_total:,.2f} together."
+  - id: PRC-03
+    name: Possible duplicate invoice
+    level: purchase_line
+    when: "duplicate_count >= 1"
+    category: risk_indicator
+    severity: high
+    covers: [duplicate_count]
+    explain: "An invoice with the same supplier, item, quantity and amount ({invoice_amount:,.2f}) was already received within 45 days."
+  - id: PRC-04
+    name: Invoiced more than received (three-way match failed)
+    level: purchase_line
+    when: "receipt_gap > 0.10 and missing_units >= 2"
+    category: policy_violation
+    severity: high
+    covers: [receipt_gap]
+    explain: "Invoice is for {invoice_qty:.0f} units but only {qty_received:.0f} were received."
+  - id: PRC-05
+    name: Price far above usual
+    level: purchase_line
+    when: "price_premium > 0.25"
+    category: risk_indicator
+    severity: medium
+    covers: [price_premium]
+    explain: "Price is {price_premium:.0%} above the usual price for this item."
+  - id: PRC-06
+    name: Spending spike
+    level: supplier_month
+    when: "spend_vs_usual > 3"
+    category: risk_indicator
+    severity: medium
+    covers: [spend_vs_usual]
+    explain: "{category} spending is {spend_vs_usual:.1f}x the usual month."

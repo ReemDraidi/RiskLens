@@ -1,0 +1,156 @@
+# =====================================================================
+# Domain: Refund & Sales anomalies
+# Everything here can be changed WITHOUT touching the Python code.
+# =====================================================================
+domain: sales
+title: Refund & Sales Anomalies
+description: >
+  Point-of-sale data: sales, refunds, voids and discounts per transaction
+  and per employee.
+
+# ---------------------------------------------------------------------
+# 1. Canonical fields and how to recognise them in any CSV
+#    type: id | text | number | datetime | date | category | label
+#    detect: what the VALUES look like, used for automatic matching
+# ---------------------------------------------------------------------
+fields:
+  transaction_id: {type: id, detect: repeating_id, required: true, aliases: [فاتورة, bill, bill_no, ticket, Transaction ID, txn_id, receipt, receipt_no, invoice, invoice_no, order_id]}
+  timestamp:      {type: datetime, detect: datetime, required: true, or: [date], aliases: [Timestamp, datetime, date_time, created_at],
+                   help: "Map a timestamp column, or a date column (+ optional time column)."}
+  date:           {type: date, detect: date, aliases: [day, تاريخ, Date, transaction_date, sale_date]}
+  time:           {type: text, detect: time, aliases: [hour, وقت, Time, transaction_time]}
+  location:       {type: text, detect: low_cardinality_text, default: Main store, aliases: [فرع, متجر, Location, store, branch, shoutlet]}
+  employee_id:    {type: id, detect: code, entity: true, aliases: [employee, emp, موظف, كاشير, Employee ID, cashier, cashier_id, staff, staff_id, user_id, operator]}
+  shift:          {type: text, detect: few_values, aliases: [Shift]}
+  event_type:     {type: category, detect: values, default: sale, infer_when_missing: {value: refund, negative: [quantity, net_amount]}, aliases: [op, operation, action, نوع_العملية, Event Type, type, transaction_type, status]}
+  quantity:       {type: number, detect: small_integer, required: true, aliases: [pcs, pieces, count, كمية, Qty, quantity, units, qty_sold]}
+  unit_price:     {type: number, detect: amount, aliases: [سعر, Unit Price, price]}
+  gross_amount:   {type: number, detect: amount, aliases: [Gross Sales, gross, subtotal]}
+  discount_amount: {type: number, detect: mostly_zero, default: 0, aliases: [disc, خصم, Discounts, discount, discount_value]}
+  net_amount:     {type: number, detect: amount, required: true, or: [unit_price], aliases: [net_total, value, مبلغ, Net Sales, net, amount, total, sales_amount]}
+  payment_method: {type: category, detect: values, aliases: [pay_method, طريقة_الدفع, Payment Method, payment, tender, payment_type]}
+  sku:            {type: id, detect: code, aliases: [SKU, product_id, item_code, barcode, رمز_الصنف, رمز_المنتج, باركود]}
+  # Optional: known labels, used ONLY to evaluate the methods (never as model input)
+  label:          {type: number, detect: binary, aliases: [is_injected_anomaly, is_fraud, isFraud, label]}
+  label_type:     {type: text, detect: sparse_text, aliases: [anomaly_type, fraud_type]}
+
+# ---------------------------------------------------------------------
+# 2. Category values: different systems use different words
+# ---------------------------------------------------------------------
+values:
+  event_type:
+    sale:   [sale, payment, sold, purchase, completed, بيع, مبيعات, فاتورة, مدفوع]
+    refund: [refund, return, returned, مرتجع, ارجاع, إرجاع, استرجاع, مرتجعات]
+    void:   [void, voided, cancel, cancelled, canceled, الغاء, إلغاء, ملغي, ملغى, ملغاة]
+  payment_method:
+    cash:  [cash, نقد, نقدي, نقدا, كاش]
+    card:  [card, credit, debit, credit card, debit card, visa, mastercard, بطاقة, فيزا, ماستركارد]
+    other: [other, wallet, gift card, voucher, محفظة, محفظة إلكترونية, قسيمة, بطاقة هدية, أخرى]
+
+# ---------------------------------------------------------------------
+# 3. Business settings
+# ---------------------------------------------------------------------
+settings:
+  open_hour: 9            # first opening hour
+  close_hour: 20          # last opening hour (open until 20:59)
+  always_open: false      # true for an online shop / 24h business: no opening-hours check (rule SAL-01)
+  shift_change_hour: 15   # used when the data has no shift column
+  # Which known anomaly types belong to each level (evaluation only)
+  label_types:
+    transaction: [A, B, D, E]
+    employee_day: [C, E, F]
+
+# Share of records shown as alerts (how many cases can be reviewed)
+alert_rate:
+  transaction: 0.005
+  employee_day: 0.01
+
+# A detector 'agrees' that a record is unusual when it is in its top 1%
+# compared with normal history (used for categories and confidence).
+detector_agreement_percentile: 0.99   # a detector 'agrees' (1 confidence point)
+detector_strong_percentile: 0.999    # strong agreement (2 points)
+
+# Detection methods combined into the final risk score
+detectors: [isolation_forest, robust_z]
+
+# Plain-language names of the indicators (shown in the app)
+labels:
+  amount_vs_store: "Sale amount vs. store norm"
+  qty_vs_store: "Items per sale vs. store norm"
+  max_line_qty: "Units of one product in a sale"
+  discount_rate: "Discount on the sale"
+  discount_vs_day: "Discount vs. that day's level"
+  hours_outside_open: "Time outside opening hours"
+  max_refunds_1h: "Refunds within one hour"
+  cash_refunds: "Refunds paid in cash"
+  refund_rate_vs_peers: "Refund rate vs. colleagues"
+  void_rate_7d_vs_self: "Voids this week vs. own habit"
+  void_rate_7d_vs_peers: "Voids this week vs. colleagues"
+  discount_rate_7d_vs_self: "Discounts this week vs. own habit"
+  discount_rate_7d_vs_peers: "Discounts this week vs. colleagues"
+
+# ---------------------------------------------------------------------
+# 4. Explanations: one sentence per indicator (values come from the record)
+# ---------------------------------------------------------------------
+explanations:
+  amount_vs_store: "Sale total {net_amount:,.2f} is {amount_ratio:.1f}x this store's typical sale ({store_median_amount:,.2f})."
+  qty_vs_store: "{total_qty:.0f} items in one sale; a typical sale in this store has {store_median_qty:.0f}."
+  max_line_qty: "{max_line_qty:.0f} units of the same product in one sale."
+  discount_rate: "Discount of {discount_rate:.0%} on this sale."
+  discount_vs_day: "Discount {discount_rate:.0%} while the average discount that day was {day_avg_discount:.0%}."
+  hours_outside_open: "Recorded at {hour:.0f}:00, outside opening hours."
+  max_refunds_1h: "{max_refunds_1h:.0f} refunds within one hour."
+  cash_refunds: "{cash_refunds:.0f} refunds paid out in cash (total {refund_value:,.2f})."
+  refund_rate_vs_peers: "Refund rate {refund_rate:.0%} vs. {peer_refund_rate:.0%} for colleagues on the same shift."
+  void_rate_7d_vs_self: "Voided {void_rate_7d:.0%} of transactions over the last 7 working days; usual rate {usual_void_rate_7d:.0%}."
+  void_rate_7d_vs_peers: "Void rate {void_rate_7d:.0%} vs. {peer_void_rate_7d:.0%} for colleagues in the same store."
+  discount_rate_7d_vs_self: "Discounts of {discount_rate_7d:.0%} over the last 7 working days; usual level {usual_discount_rate_7d:.0%}."
+  discount_rate_7d_vs_peers: "Discounts of {discount_rate_7d:.0%} vs. {peer_discount_rate_7d:.0%} for colleagues in the same store."
+
+# ---------------------------------------------------------------------
+# 5. Rules (add, edit or disable without changing code)
+#    category: policy_violation (breaks a business rule)
+#              risk_indicator   (allowed but suspicious; raises the risk)
+#    covers: indicators the rule already explains (avoids repeating them)
+# ---------------------------------------------------------------------
+rules:
+  - id: SAL-01
+    covers: [hours_outside_open]
+    name: Sale outside opening hours
+    level: transaction
+    when: "hours_outside_open > 0"
+    category: policy_violation
+    severity: high
+    explain: "Sale recorded at {hour:.0f}:00 while the store is closed."
+  - id: SAL-02
+    covers: [discount_rate, discount_vs_day]
+    name: Discount above policy maximum
+    level: transaction
+    when: "discount_rate > 0.50"
+    category: policy_violation
+    severity: high
+    explain: "Discount of {discount_rate:.0%} exceeds the 50% maximum allowed without manager approval."
+  - id: SAL-03
+    covers: [discount_vs_day, discount_rate]
+    name: Discount far above the day's level
+    level: transaction
+    when: "discount_vs_day > 0.25"
+    category: risk_indicator
+    severity: medium
+    explain: "Discount is {discount_vs_day:.0%} points above what other sales received that day."
+  - id: SAL-04
+    covers: [max_refunds_1h]
+    name: Refund burst
+    level: employee_day
+    when: "max_refunds_1h >= 5"
+    category: policy_violation
+    severity: high
+    explain: "{max_refunds_1h:.0f} refunds within one hour (policy: max 4 without manager approval)."
+  - id: SAL-05
+    covers: [void_rate_7d_vs_self, void_rate_7d_vs_peers]
+    name: High void rate this week
+    level: employee_day
+    when: "void_rate_7d > 0.08 and n_txn >= 3"
+    category: risk_indicator
+    severity: medium
+    explain: "{void_rate_7d:.0%} of transactions voided over the last 7 working days."
