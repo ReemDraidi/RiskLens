@@ -213,6 +213,8 @@ h2, h3 {{ font-weight: 500 !important; color: {COLORS['text']}; }}
 .rl-metric-l {{ font-size:.72rem; color:{COLORS['muted']}; text-transform:uppercase; letter-spacing:.05em; }}
 .rl-best {{ border:2px solid {COLORS['primary']}; background:{COLORS['primary_soft']}; }}
 .rl-note {{ font-size:.82rem; color:{COLORS['muted']}; margin-top:.6rem; }}
+.rl-demo {{ background:{TINTS['peach'][1]}; color:{COLORS['text']}; border-radius:{R_SOFT};
+    padding:.55rem .95rem; font-size:.88rem; margin-bottom:1rem; border-left:4px solid {TINTS['peach'][0]}; }}
 </style>
 """
 
@@ -256,6 +258,11 @@ def step(number, title):
 def badge(text, style_map=CATEGORY_STYLE):
     fg, bg = style_map.get(text, ("#555", "#eee"))
     return f'<span class="rl-badge" style="color:{fg};background:{bg};">{escape(str(text))}</span>'
+
+
+def demo_notice(text_html):
+    """A calm notice shown on every page of the online demo."""
+    html(f'<div class="rl-demo">{text_html}</div>')
 
 
 def kpi(label, value, note="", accent=False):

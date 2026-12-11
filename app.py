@@ -15,6 +15,7 @@ Start with:
 import hashlib
 import io
 import json
+import os
 from html import escape
 from pathlib import Path
 
@@ -48,6 +49,11 @@ DEMO_DATA = {
     "inventory": _demo_stem("stock_counts"),
     "bank": _demo_stem("paysim_sample"),
 }
+# Demo mode = the online demo: no full data in data/processed, so the small demo_data/ copy is used
+# (or RISKLENS_DEMO=1). On a normal installation nothing below changes.
+DEMO_MODE = (os.environ.get("RISKLENS_DEMO") == "1"
+             or all(stem.parent.name == "demo_data" for stem in DEMO_DATA.values()))
+SAMPLE_NAME = "Sample analysis (demo data)"
 NOT_MAPPED = "— not mapped —"
 PROFILES = PROJECT_DIR / "data" / "mapping_profiles.json"
 CATEGORY_ORDER = ["High risk", "Policy violation", "Statistical anomaly"]
@@ -168,13 +174,36 @@ def level_name(level):
 # =====================================================================
 # Sidebar: brand, analysis selector (navigation is added by st.navigation)
 # =====================================================================
+def ensure_sample_run():
+    """Online demo only: when nobody has run an analysis yet (the hosted database starts empty and
+    is reset when the app sleeps), run the sales demo once so visitors see a labelled example."""
+    if not DEMO_MODE or st.session_state.get("sample_checked"):
+        return
+    st.session_state["sample_checked"] = True
+    if int(query("SELECT COUNT(*) AS n FROM runs")["n"].iloc[0]) > 0 or not demo_exists("sales"):
+        return
+    with st.spinner("Preparing a sample analysis..."):
+        df = read_demo(str(DEMO_DATA["sales"]))
+        mapping, _ = cached_auto_map("sales", df.head(20000))
+        results, _ = run_analysis("sales", df, mapping)
+        if results is None or int(query("SELECT COUNT(*) AS n FROM runs")["n"].iloc[0]) > 0:
+            return
+        rates = load_config("sales").get("alert_rate", {})
+        run_id = save_run("sales", SAMPLE_NAME, results,
+                          json.dumps({"mapping": mapping, "alert_rates": rates, "train_fraction": 0.5}))
+    st.session_state["last_run"] = run_id
+
+
+ensure_sample_run()
 runs = query("SELECT * FROM runs ORDER BY run_id DESC")
 domain_titles = available_domains()
 selected_run = None
 if len(runs):
     run_ids = runs["run_id"].tolist()
     default = run_ids.index(st.session_state["last_run"]) if st.session_state.get("last_run") in run_ids else 0
-    labels = {r.run_id: f"#{r.run_id} · {domain_titles.get(r.domain, r.domain)} · {str(r.created_at)[:16]}"
+    labels = {r.run_id: (f"#{r.run_id} · Sample analysis · {domain_titles.get(r.domain, r.domain)}"
+                         if r.dataset == SAMPLE_NAME else
+                         f"#{r.run_id} · {domain_titles.get(r.domain, r.domain)} · {str(r.created_at)[:16]}")
               for r in runs.itertuples()}
     with st.sidebar:
         st.caption("ANALYSIS SHOWN")
@@ -199,6 +228,12 @@ def current_run():
     return runs[runs["run_id"] == selected_run].iloc[0]
 
 
+def run_eyebrow():
+    """'Sample analysis' for the automatic demo run, otherwise the analysis number."""
+    is_sample = selected_run is not None and current_run()["dataset"] == SAMPLE_NAME
+    return f"Sample analysis · #{selected_run}" if is_sample else f"Analysis #{selected_run}"
+
+
 # =====================================================================
 # PAGE: Overview
 # =====================================================================
@@ -209,7 +244,15 @@ def page_overview():
     summary = query("SELECT * FROM level_summary WHERE run_id=?", (selected_run,))
     ui.header("Overview", f"{escape(domain_titles.get(run['domain'], run['domain']))} · "
               f"{escape(str(run['dataset']))} · analysed {str(run['created_at'])[:16].replace('T', ' ')}",
-              eyebrow=f"Analysis #{selected_run}")
+              eyebrow=run_eyebrow())
+    if DEMO_MODE:
+        b = st.columns([3, 1], vertical_alignment="center")
+        with b[0]:
+            if run["dataset"] == SAMPLE_NAME:
+                st.caption("This is a sample analysis of demo sales data, to show what RiskLens does.")
+        with b[1]:
+            if st.button("Analyse your own file  →", type="primary", use_container_width=True):
+                st.switch_page(PAGES["new"])
 
     records = int(summary["records"].sum())
     reviewed = alerts["review_status"].isin(["Confirmed fraud", "False alarm"]).sum()
@@ -439,7 +482,7 @@ def page_alerts():
     need_run()
     alerts = query("SELECT * FROM alerts WHERE run_id=?", (selected_run,))
     ui.header("Alerts", "Start at the top: the list is sorted from the most to the least urgent. Open an alert "
-                        "to see why it was flagged, then record your decision.", eyebrow=f"Analysis #{selected_run}")
+                        "to see why it was flagged, then record your decision.", eyebrow=run_eyebrow())
     if alerts.empty:
         ui.card("No alerts", "Nothing in this analysis stood out.")
         return
@@ -572,7 +615,7 @@ def page_evaluation():
     by_type = query("SELECT * FROM evaluation_by_type WHERE run_id=?", (selected_run,))
     alerts = query("SELECT review_status FROM alerts WHERE run_id=?", (selected_run,))
     ui.header("Evaluation", "Each method is tested separately on the later part of the data, which it did not "
-                            "see while learning what is normal.", eyebrow=f"Analysis #{selected_run}")
+                            "see while learning what is normal.", eyebrow=run_eyebrow())
 
     with st.expander("What do these numbers mean?"):
         st.markdown(
@@ -765,5 +808,8 @@ PAGES = {
     "rules": st.Page(page_rules, title="Rules", icon=":material/rule:", url_path="rules"),
     "how": st.Page(page_how, title="How it works", icon=":material/help:", url_path="how"),
 }
+if DEMO_MODE:
+    ui.demo_notice("<b>Demo only:</b> this online version is shared by all visitors. "
+                   "Do not upload real company data.")
 st.navigation({"Work": [PAGES["overview"], PAGES["new"], PAGES["alerts"]],
                "Insight": [PAGES["evaluation"], PAGES["rules"], PAGES["how"]]}).run()
