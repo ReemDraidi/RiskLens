@@ -8,7 +8,7 @@ RiskLens reads an ordinary export from a business system (CSV or Excel, in Engli
 
 Graduation project by **Reem Draidi**.
 
-- Live demo: `LIVE_DEMO_LINK`
+- **Live demo:** https://risklens-reem.streamlit.app/
 - Code: https://github.com/ReemDraidi/RiskLens
 
 ---
