@@ -88,7 +88,8 @@ def save_run(domain, dataset, results, settings_text=""):
 
         summary = (f.assign(date=pd.to_datetime(f["timestamp"]).dt.strftime("%Y-%m-%d"),
                             location=f["location"].astype(str))
-                   .groupby(["date", "location"]).agg(records=("record_id", "size"), alerts=("is_alert", "sum"))
+                   .groupby(["date", "location"], dropna=False)   # keep records without a date in the totals
+                   .agg(records=("record_id", "size"), alerts=("is_alert", "sum"))
                    .reset_index())
         summary.insert(0, "level", name)
         summary.insert(0, "run_id", run_id)

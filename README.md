@@ -82,7 +82,7 @@ The same sales and bank data was saved in **23 different file formats** that rea
 - Comma, semicolon and tab delimiters
 - `.xlsx` files with real date cells and with Excel serial dates
 
-All 23 files loaded and were analysed without errors. All 6 bank files and all sales files with English headers (number formats, dates, delimiters, `.xlsx`) gave **identical** alerts to the clean file. In the sales files with Arabic headers, the transaction alerts were also identical. Only the employee level changed there, because `الموظف` (employee) was matched with Low confidence, and the app asks the user to check Low matches.
+All 23 files loaded and were analysed without errors. All 6 bank files and all sales files with English headers (number formats, dates, delimiters, `.xlsx`) gave **identical** alerts to the clean file. In the sales files with Arabic headers, the transaction alerts were also identical, and the employee level gave 31 of the same 32 alerts. The results file shows 0% overlap for that level only because the test also replaces the employee codes with Arabic names, so the same person has a different ID. `الموظف` (employee) is matched with Low confidence, and the app asks the user to check Low matches.
 
 ## Test on real company data
 

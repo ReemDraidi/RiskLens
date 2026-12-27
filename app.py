@@ -359,9 +359,17 @@ def page_new_analysis():
         up = st.file_uploader("CSV or Excel file", type=["csv", "xlsx", "xls"])
         if up is None:
             st.stop()
-        if up.name.lower().endswith((".xlsx", ".xls")):
+        # A damaged, empty or old-format file must give a clear message, not a Python error page.
+        is_excel = up.name.lower().endswith((".xlsx", ".xls"))
+        try:
+            loaded = read_excel_sheets(up.getvalue()) if is_excel else read_uploaded(up.getvalue(), up.name)
+        except Exception:
+            st.error(f"Could not read '{up.name}'. The file may be empty or damaged, or in the old .xls format. "
+                     "Open it in Excel, save it as .xlsx or CSV (UTF-8), and upload it again.")
+            st.stop()
+        if is_excel:
             # Never drop sheets silently: combine sheets with the same columns, else let the user pick one.
-            sheets = read_excel_sheets(up.getvalue())
+            sheets = loaded
             df, sheet_note = combine_excel_sheets(sheets)
             if df is None:
                 st.info(sheet_note + " Choose the sheet to analyse.")
@@ -370,7 +378,10 @@ def page_new_analysis():
             elif sheet_note:
                 st.info(sheet_note)
         else:
-            df = read_uploaded(up.getvalue(), up.name)
+            df = loaded
+        if df.empty:
+            st.error(f"'{up.name}' has no data rows. Choose a file with at least one record.")
+            st.stop()
         dataset_name = up.name
     ui.card("", f"<b>{escape(dataset_name)}</b> · {len(df):,} rows · {df.shape[1]} columns")
     with st.expander("Preview the first rows"):
@@ -459,10 +470,14 @@ def page_new_analysis():
         st.session_state["just_ran"] = {name: {"records": len(r["frame"]),
                                                **r["frame"].loc[r["frame"]["is_alert"], "risk_category"]
                                                .value_counts().to_dict()} for name, r in results.items()}
+        # Kept for the next page load: st.rerun() clears everything shown so far.
+        st.session_state["run_warnings"] = [msg for _, msg in problems]
         st.rerun()
 
     if st.session_state.get("just_ran") and st.session_state.get("last_run"):
         st.success(f"Analysis #{st.session_state['last_run']} is ready.")
+        for msg in st.session_state.get("run_warnings", []):
+            st.warning(msg)
         cols = st.columns(len(st.session_state["just_ran"]))
         for col, (lvl, res) in zip(cols, st.session_state["just_ran"].items()):
             with col:

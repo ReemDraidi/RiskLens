@@ -166,6 +166,8 @@ def apply_mapping(df, mapping, config):
     """
     fields = config["fields"]
     report = []
+    if df.empty:
+        return None, [("error", "The file has no data rows.")]
     mapping = {f: c for f, c in mapping.items() if c}
 
     # --- required fields -------------------------------------------------
