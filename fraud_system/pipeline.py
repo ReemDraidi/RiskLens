@@ -169,6 +169,9 @@ def analyse_level(level, cfg, alert_rate, detector_names, train_fraction=0.5, co
     rule_df, rule_errors = evaluate_rules(frame, rules, level.name)
     frame = pd.concat([frame, rule_df], axis=1)
     frame["rank_score"] = frame["risk_score"] + frame["rule_points"]
+    # Position of the record among ALL records of this level (1 = top of the list).
+    # Learning from reviews starts from this value.
+    frame["rank_pct"] = frame["rank_score"].rank(pct=True)
 
     # --- alerts, categories, confidence ---------------------------------
     n_alerts = max(1, int(round(len(frame) * alert_rate)))

@@ -28,8 +28,8 @@ from fraud_system.pipeline import available_domains, load_config, run_analysis, 
 from fraud_system.rules import validate_rules
 from fraud_system.schema import _norm, auto_map, combine_excel_sheets
 from fraud_system.learning import MIN_EACH_CLASS, learn_from_reviews
-from fraud_system.storage import (REVIEW_STATUSES, delete_run, query, save_learned_scores, save_run,
-                                  update_review)
+from fraud_system.storage import (REVIEW_STATUSES, delete_run, is_demo_dataset, past_decisions, query,
+                                  save_learned_scores, save_run, update_review)
 
 PROJECT_DIR = Path(__file__).resolve().parent
 
@@ -212,6 +212,18 @@ if len(runs):
 with st.sidebar:
     st.caption("RiskLens highlights records worth reviewing. An alert is not proof of fraud: "
                "a person always makes the final decision.")
+
+
+def learn(run_id, use_past=True):
+    """Re-order the alerts of one analysis from saved decisions (this analysis and earlier ones)."""
+    run = query("SELECT * FROM runs WHERE run_id=?", (int(run_id),)).iloc[0]
+    # The online demo is shared by all visitors, so nothing is remembered between analyses there.
+    past = (past_decisions(run["domain"], run_id, is_demo_dataset(run["dataset"]))
+            if use_past and not DEMO_MODE else None)
+    scores, status = learn_from_reviews(query("SELECT * FROM alerts WHERE run_id=?", (int(run_id),)), past)
+    if scores:
+        save_learned_scores(scores)
+    return scores, status
 
 
 def need_run():
@@ -450,6 +462,12 @@ def page_new_analysis():
                 help=f"Off: sales outside {biz['open_hour']}:00-{biz['close_hour']}:59 break rule SAL-01. "
                      "Turn on for a business without opening hours, e.g. an online shop.")
             run_settings["always_open"] = always_open
+        use_past = False
+        if not DEMO_MODE:
+            use_past = st.checkbox(
+                "Use my decisions from earlier analyses", value=True,
+                help="Alerts similar to the ones you confirmed before move up the list. "
+                     "This only changes the order: no alert is added or removed.")
 
     if st.button("Run analysis", type="primary", use_container_width=True):
         with st.spinner("Analysing your data..."):
@@ -463,10 +481,15 @@ def page_new_analysis():
             st.error("The analysis stopped. Fix the problem above (usually a column that is not matched).")
             st.stop()
         settings = json.dumps({"mapping": mapping, "alert_rates": rates, "train_fraction": train_fraction,
-                               **run_settings})
+                               "use_past_decisions": use_past, **run_settings})
         run_id = save_run(domain, dataset_name, results, settings)
         save_profile(domain, df.columns, mapping)
         st.session_state["last_run"] = run_id
+        remembered = {}
+        if use_past:
+            scores, status = learn(run_id)
+            remembered = {lvl: msg for lvl, msg in status.items() if msg.startswith("learned")}
+        st.session_state["remembered"] = remembered
         st.session_state["just_ran"] = {name: {"records": len(r["frame"]),
                                                **r["frame"].loc[r["frame"]["is_alert"], "risk_category"]
                                                .value_counts().to_dict()} for name, r in results.items()}
@@ -478,6 +501,8 @@ def page_new_analysis():
         st.success(f"Analysis #{st.session_state['last_run']} is ready.")
         for msg in st.session_state.get("run_warnings", []):
             st.warning(msg)
+        for lvl, msg in st.session_state.get("remembered", {}).items():
+            st.info(f"{level_name(lvl)}: the order of the alerts was {msg}.")
         cols = st.columns(len(st.session_state["just_ran"]))
         for col, (lvl, res) in zip(cols, st.session_state["just_ran"].items()):
             with col:
@@ -518,7 +543,6 @@ def page_alerts():
     for col, chosen in (("level", level), ("category", cats), ("confidence", conf), ("review_status", status)):
         if chosen:
             view = view[view[col].isin(chosen)]
-    view = view.assign(cat_order=view["category"].map({c: i for i, c in enumerate(CATEGORY_ORDER)}))
 
     # --- learning from the reviewer's own decisions -----------------------
     n_conf = int((alerts["review_status"] == "Confirmed fraud").sum())
@@ -528,13 +552,12 @@ def page_alerts():
     with lc[0]:
         ui.card("Learn from your decisions",
                 f"You have confirmed <b>{n_conf}</b> and rejected <b>{n_false}</b> alerts. RiskLens can use these "
-                f"decisions to move similar alerts up the list (at least {MIN_EACH_CLASS} of each per area).")
+                f"decisions, and those from earlier analyses, to move similar alerts up the list (at least {MIN_EACH_CLASS} of each per area).")
     with lc[1]:
         st.write("")
         if st.button("Learn from my reviews", use_container_width=True, type="primary"):
-            scores, status = learn_from_reviews(alerts)
-            if scores:
-                save_learned_scores(scores)
+            run_settings = json.loads(current_run()["settings"] or "{}")
+            _, status = learn(selected_run, run_settings.get("use_past_decisions", True))
             st.session_state["learn_status"] = status
             st.rerun()
         order = st.radio("Order", ["Risk order", "Learned from my reviews"], horizontal=True,
@@ -542,10 +565,13 @@ def page_alerts():
     for lvl, msg in st.session_state.pop("learn_status", {}).items():
         (st.success if msg.startswith("learned") else st.info)(f"{level_name(lvl)}: {msg}")
     if order.startswith("Learned") and learned:
-        view = view.assign(_learn=view["learned_score"].fillna(-1))
-        view = view.sort_values(["_learn", "risk_score"], ascending=False).drop(columns="_learn")
-    else:
-        view = view.sort_values(["cat_order", "risk_score"], ascending=[True, False])
+        view = view.assign(_learn=view["learned_score"].fillna(view["rank_pct"]).fillna(0))
+        view = view.sort_values(["_learn", "rank_score"], ascending=False).drop(columns="_learn")
+    elif view["rank_score"].notna().any():
+        view = view.sort_values(["rank_score", "risk_score"], ascending=False)
+    else:   # analysis saved by an older version, without the rank score
+        view = (view.assign(_cat=view["category"].map({c: i for i, c in enumerate(CATEGORY_ORDER)}))
+                .sort_values(["_cat", "risk_score"], ascending=[True, False]).drop(columns="_cat"))
 
     table = view.assign(area=view["level"].map(level_name))[
         ["alert_id", "category", "confidence", "risk_score", "record_id", "employee_id", "location",
@@ -561,7 +587,7 @@ def page_alerts():
             "record_id": "Record", "employee_id": "Person / account", "location": "Location",
             "timestamp": "Date", "area": "Area", "review_status": "Review",
         })
-    st.download_button("Download this list (CSV)", view.drop(columns=["cat_order", "features"], errors="ignore")
+    st.download_button("Download this list (CSV)", view.drop(columns=["features"], errors="ignore")
                        .to_csv(index=False)
                        .encode("utf-8-sig"), file_name=f"risklens_alerts_{selected_run}.csv", mime="text/csv")
     if view.empty:

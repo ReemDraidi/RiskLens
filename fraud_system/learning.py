@@ -13,13 +13,17 @@ Two uses:
                        batch the model learns from all decisions so far.
                        Compared with reviewing in the original order.
   learn_from_reviews() the real thing in the app: re-ranks unreviewed alerts
-                       using the decisions people actually saved.
+                       using the decisions people actually saved, in this
+                       analysis and in earlier ones of the same business area.
 """
+import json
+
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 
 SEED = 42
+DECISIONS = ["Confirmed fraud", "False alarm"]
 MIN_EACH_CLASS = 3        # minimum confirmed AND rejected examples before learning
 
 
@@ -92,28 +96,49 @@ def simulate_learning(frame, features, batch=25, max_reviews=200):
     return pd.DataFrame(rows)
 
 
-def learn_from_reviews(alerts):
-    """Re-rank unreviewed alerts of each level from the decisions saved so far.
+def _indicators(alerts, names=None):
+    """Stored indicator values of the alerts as a table (one row per alert)."""
+    feats = pd.DataFrame([json.loads(f) if isinstance(f, str) and f else {} for f in alerts["features"]],
+                         index=alerts.index)
+    if names is not None:
+        feats = feats.reindex(columns=names)
+    return feats.fillna(0)
 
-    `alerts` needs: level, review_status, risk_score and a `features` JSON
-    column. Returns {alert_id: learned score 0..1} and a short status per level."""
-    import json
+
+def learn_from_reviews(alerts, past=None):
+    """Re-order the alerts of one analysis from the decisions people saved.
+
+    `alerts` are the alerts of this analysis. `past` (optional) are reviewed
+    alerts of earlier analyses of the same business area, see
+    storage.past_decisions(). The result only changes the ORDER: no alert is
+    added or removed. Returns {alert_id: learned score} and a status per level."""
     scores, status = {}, {}
     for level, g in alerts.groupby("level"):
-        feats = pd.DataFrame([json.loads(f) if isinstance(f, str) and f else {} for f in g["features"]],
-                             index=g.index).fillna(0)
-        if feats.empty or feats.shape[1] == 0:
-            status[level] = "no stored indicators (run the analysis again)"
+        feats = _indicators(g)
+        if feats.empty or feats.shape[1] == 0 or g["rank_pct"].isna().any():
+            status[level] = "made with an older version (run the analysis again)"
             continue
-        feats["_risk"] = g["risk_score"].to_numpy()
-        decided = g["review_status"].isin(["Confirmed fraud", "False alarm"])
-        y = (g.loc[decided, "review_status"] == "Confirmed fraud").astype(int)
+        names = list(feats.columns)
+        reviewed = g[g["review_status"].isin(DECISIONS)]
+        n_past = 0
+        if past is not None and len(past):
+            earlier = past[past["level"] == level]
+            # a record that was reviewed again in this analysis counts once
+            earlier = earlier[~earlier["record_id"].isin(reviewed["record_id"])]
+            n_past = len(earlier)
+            reviewed = pd.concat([reviewed, earlier], ignore_index=True) if n_past else reviewed
+        y = (reviewed["review_status"] == "Confirmed fraud").astype(int).to_numpy()
         n_pos, n_neg = int(y.sum()), int((y == 0).sum())
         if n_pos < MIN_EACH_CLASS or n_neg < MIN_EACH_CLASS:
             status[level] = (f"needs at least {MIN_EACH_CLASS} confirmed and {MIN_EACH_CLASS} rejected alerts "
                              f"(now {n_pos} and {n_neg})")
             continue
-        score, _ = blended_score(feats[decided], y, feats, g["risk_score"].to_numpy())
+        X_train = _indicators(reviewed, names).assign(_risk=reviewed["rank_score"].to_numpy())
+        X_all = feats.assign(_risk=g["rank_score"].to_numpy())
+        model = _model().fit(X_train, y)
+        score = g["rank_pct"].to_numpy() + LIFT * model.predict_proba(X_all)[:, 1]
         scores.update(dict(zip(g["alert_id"], score)))
         status[level] = f"learned from {n_pos} confirmed and {n_neg} rejected alerts"
+        if n_past:
+            status[level] += f" ({n_past} from earlier analyses)"
     return scores, status

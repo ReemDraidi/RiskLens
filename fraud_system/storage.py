@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS learning_curve (
 );
 """
 # Columns added after the first version: older databases are upgraded automatically.
-NEW_ALERT_COLUMNS = {"features": "TEXT", "learned_score": "REAL"}
+NEW_ALERT_COLUMNS = {"features": "TEXT", "learned_score": "REAL", "rank_score": "REAL", "rank_pct": "REAL"}
 
 
 def connect():
@@ -76,6 +76,7 @@ def save_run(domain, dataset, results, settings_text=""):
             "location": a["location"].astype(str),
             "employee_id": a["employee_id"].astype(str) if "employee_id" in a else "",
             "risk_score": a["risk_score"].round(4), "category": a["risk_category"],
+            "rank_score": a["rank_score"], "rank_pct": a["rank_pct"],
             "confidence": a["confidence"], "n_signals": a["n_signals"], "rules_fired": a["rules_fired"],
             "top_indicators": a["top_indicators"].fillna(""), "explanation": a["explanation"].fillna(""),
             "details": a[display].astype(str).to_json(orient="records", lines=True).splitlines() if len(a) else [],
@@ -121,6 +122,23 @@ def update_review(alert_id, status, note):
                 (status, note, datetime.now().isoformat(timespec="seconds"), int(alert_id)))
     con.commit()
     con.close()
+
+
+def past_decisions(domain, run_id, from_demo_data=False):
+    """Alerts of EARLIER analyses of the same business area that a person confirmed or rejected.
+
+    Decisions on the built-in demo data and decisions on the company's own files
+    are kept apart. A record reviewed in several analyses counts once (latest decision)."""
+    past = query("""SELECT a.*, r.dataset FROM alerts a JOIN runs r ON r.run_id = a.run_id
+                    WHERE r.domain = ? AND a.run_id < ? AND a.rank_pct IS NOT NULL
+                      AND a.review_status IN ('Confirmed fraud', 'False alarm')""", (domain, int(run_id)))
+    past = past[past["dataset"].map(is_demo_dataset) == from_demo_data]
+    return (past.sort_values("reviewed_at").drop_duplicates(["level", "record_id", "timestamp"], keep="last")
+            .drop(columns="dataset").reset_index(drop=True))
+
+
+def is_demo_dataset(dataset):
+    return str(dataset).lower().endswith(("demo dataset", "(demo data)", "(demo)"))
 
 
 def save_learned_scores(scores):
