@@ -19,7 +19,7 @@ auto-mapping:
   Net Sales                    -> net_amount         High (0.76)
   anomaly_id                   -> label_type         Low (0.46)
   not used: Date, Time, Time Zone, Category, Item, Price Point Name, Tax, Total Collected, Device Name, Customer ID, Unit Cost, Gross Profit, Hour
-analysis time: 0.6s
+analysis time: 1.1s
 
 ### level: transaction — 171 records, 2 alerts
   categories: High risk=0, Policy violation=0, Statistical anomaly=2
@@ -55,7 +55,7 @@ auto-mapping:
   Net Sales                    -> net_amount         High (0.76)
   anomaly_type                 -> label_type         High (0.75)
   not used: Date, Time, Time Zone, Category, Item, Price Point Name, Tax, Total Collected, Device Name, Customer ID, Unit Cost, Gross Profit, Hour, anomaly_id
-analysis time: 7.1s
+analysis time: 15.7s
 
 ### level: transaction — 22,091 records, 110 alerts
   categories: High risk=85, Policy violation=0, Statistical anomaly=25
@@ -107,7 +107,7 @@ auto-mapping:
   po_id                        -> po_id              High (0.75)
   invoice_id                   -> invoice_id         High (0.75)
   not used: supplier_name, item, receipt_date
-analysis time: 0.9s
+analysis time: 1.9s
 
 ### level: purchase_line — 300 records, 2 alerts
   categories: High risk=2, Policy violation=0, Statistical anomaly=0
@@ -156,7 +156,7 @@ auto-mapping:
   invoice_amount               -> invoice_amount     High (0.76)
   anomaly_type                 -> label_type         High (0.75)
   not used: supplier_name, item, receipt_date
-analysis time: 10.0s
+analysis time: 19.5s
 
 ### level: purchase_line — 33,097 records, 167 alerts
   categories: High risk=125, Policy violation=0, Statistical anomaly=42
@@ -172,7 +172,7 @@ analysis time: 10.0s
 ### level: purchase_order — 3,179 records, 50 alerts
   categories: High risk=24, Policy violation=18, Statistical anomaly=8
   confidence: High=24, Medium=26, Low=0
-  evaluation (test period): true anomalies=19, alerts=17, recall=89.5%, precision=100.0%, P@k=100.0%, PR-AUC=1.000
+  evaluation (test period): true anomalies=19, alerts=20, recall=100.0%, precision=95.0%, P@k=100.0%, PR-AUC=1.000
   top 1: po_id=PO001412 | High risk | High | score=4.000
       [Policy violation PRC-01] Order total 15,223.12 is above the approval limit (2,500) but was not approved.
       [Indicator] Order total 15,223.12 is unusually high.
@@ -213,7 +213,7 @@ auto-mapping:
   counted_by                   -> counted_by         High (0.8)
   unit_cost                    -> unit_cost          High (0.76)
   not used: item
-analysis time: 0.5s
+analysis time: 0.8s
 
 ### level: stock_count — 300 records, 1 alerts
   categories: High risk=1, Policy violation=0, Statistical anomaly=0
@@ -246,12 +246,12 @@ auto-mapping:
   unit_cost                    -> unit_cost          High (0.76)
   anomaly_type                 -> label_type         High (0.75)
   not used: item
-analysis time: 6.3s
+analysis time: 10.2s
 
-### level: stock_count — 35,175 records, 106 alerts
-  categories: High risk=105, Policy violation=0, Statistical anomaly=1
-  confidence: High=82, Medium=24, Low=0
-  evaluation (test period): true anomalies=36, alerts=52, recall=100.0%, precision=69.2%, P@k=97.2%, PR-AUC=0.986
+### level: stock_count — 35,175 records, 70 alerts
+  categories: High risk=69, Policy violation=0, Statistical anomaly=1
+  confidence: High=69, Medium=1, Low=0
+  evaluation (test period): true anomalies=36, alerts=37, recall=100.0%, precision=97.3%, P@k=97.2%, PR-AUC=0.986
   top 1: sku=SQ-1047 | High risk | High | score=4.000
       [Risk indicator INV-01] 17 units (47%) missing with no recorded reason.
       [Indicator] Missing stock is worth 214.20.
@@ -288,7 +288,7 @@ auto-mapping:
   isFlaggedFraud               -> system_flag        High (1.0)
   amount                       -> amount             High (0.76)
   not used: none
-analysis time: 0.3s
+analysis time: 0.4s
 
 ### level: payment — 300 records, 2 alerts
   categories: High risk=2, Policy violation=0, Statistical anomaly=0
@@ -314,12 +314,12 @@ auto-mapping:
   isFraud                      -> label              High (1.0)
   amount                       -> amount             High (0.76)
   not used: none
-analysis time: 5.9s
+analysis time: 9.1s
 
-### level: payment — 100,000 records, 300 alerts
-  categories: High risk=22, Policy violation=0, Statistical anomaly=278
-  confidence: High=32, Medium=89, Low=179
-  evaluation (test period): true anomalies=23, alerts=141, recall=91.3%, precision=14.9%, P@k=60.9%, PR-AUC=0.766
+### level: payment — 100,000 records, 100 alerts
+  categories: High risk=22, Policy violation=0, Statistical anomaly=78
+  confidence: High=29, Medium=10, Low=61
+  evaluation (test period): true anomalies=23, alerts=47, recall=91.3%, precision=44.7%, P@k=60.9%, PR-AUC=0.766
   top 1: employee_id=C2050703310 | High risk | High | score=3.999
       [Risk indicator BNK-01] The whole balance (10,000,000.00) left the account in one cash_out: a typical sign of a taken-over account.
       [Indicator] cash_out of 10,000,000.00; the usual cash_out is about 154,310.41.
@@ -346,7 +346,7 @@ auto-mapping:
   الكاشير                      -> employee_id        Medium (0.71)
   المبلغ                       -> net_amount         Medium (0.67)
   not used: ملاحظات
-analysis time: 1.7s
+analysis time: 2.7s
 
 ### level: transaction — 13,805 records, 69 alerts
   categories: High risk=48, Policy violation=0, Statistical anomaly=21

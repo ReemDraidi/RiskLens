@@ -33,7 +33,7 @@ RiskLens covers 4 business areas and analyses each one at one or more levels (8 
 | Inventory & Stock | Stock counts; Stock counters (per count date) |
 | Bank Payments & Transfers | Bank payments & transfers |
 
-Rules, column names and thresholds for each area are kept in `config/<area>.yaml`. They can be changed without touching the code, including from the **Rules** page of the app.
+Rules, column names and thresholds for each area are kept in `config/<area>.yaml`. They can be changed without touching the code, including from the **Rules** page of the app. The app checks each rule before saving it: only plain conditions on known columns are accepted, so a rule can never run code.
 
 ## How it works
 

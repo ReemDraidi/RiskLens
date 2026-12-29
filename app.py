@@ -24,7 +24,7 @@ import streamlit as st
 import yaml
 
 import ui
-from fraud_system.pipeline import available_domains, load_config, run_analysis, save_rules
+from fraud_system.pipeline import available_domains, load_config, rule_columns, run_analysis, save_rules
 from fraud_system.rules import validate_rules
 from fraud_system.schema import _norm, auto_map, combine_excel_sheets
 from fraud_system.learning import MIN_EACH_CLASS, learn_from_reviews
@@ -127,6 +127,12 @@ def sample_file(domain: str) -> bytes:
     else:  # no demo data installed: an empty template with the field names
         df = pd.DataFrame(columns=[f for f in fields if f not in LABEL_FIELDS])
     return df.to_csv(index=False).encode("utf-8-sig")
+
+
+@st.cache_data(show_spinner=False)
+def cached_rule_columns(domain):
+    """Names a rule can use, per level (None without demo data: then only the form of a rule is checked)."""
+    return rule_columns(domain, read_demo(str(DEMO_DATA[domain])).head(300)) if demo_exists(domain) else None
 
 
 def column_guide(domain):
@@ -780,7 +786,8 @@ def page_rules():
             st.write("")
 
     with st.expander("Edit the rules"):
-        st.caption("Each rule: id, name, level, when (a condition), category (policy_violation or "
+        st.caption("Each rule: id, name, level, when (a condition on column names, for example "
+                   "discount_rate > 0.50 and total_qty >= 3; no functions), category (policy_violation or "
                    "risk_indicator), severity (low / medium / high), explain (the sentence shown to the user). "
                    "Add enabled: false to switch a rule off.")
         text = st.text_area("Rules (YAML)", yaml.safe_dump(rules, sort_keys=False, allow_unicode=True),
@@ -790,7 +797,7 @@ def page_rules():
                 new_rules = yaml.safe_load(text) or []
                 if not isinstance(new_rules, list):
                     raise ValueError("The rules must be a list (each rule starts with '- id:').")
-                problems = validate_rules(new_rules, [])
+                problems = validate_rules(new_rules, cached_rule_columns(domain))
             except Exception as exc:
                 problems = [f"YAML error: {exc}"]
             if problems:

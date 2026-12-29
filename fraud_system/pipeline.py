@@ -27,7 +27,7 @@ from .detectors import REGISTRY
 from .learning import simulate_learning
 from .domains import DOMAINS
 from .rules import evaluate_rules, rule_messages
-from .schema import apply_mapping
+from .schema import apply_mapping, auto_map
 
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
 
@@ -46,6 +46,16 @@ def save_rules(domain, rules):
     head = text if start < 0 else text[:start + 1]
     body = yaml.safe_dump({"rules": rules}, sort_keys=False, allow_unicode=True, width=120)
     path.write_text(head + body, encoding="utf-8")
+
+
+def rule_columns(domain, sample):
+    """{level: column names a rule of that level can use}, found by preparing a small sample of the data.
+    Optional fields that are missing from the sample are included too."""
+    cfg = load_config(domain)
+    canon, _ = apply_mapping(sample, auto_map(sample, cfg)[0], cfg)
+    levels = DOMAINS[domain].build_levels(canon, cfg.get("settings", {}))
+    extra = set(cfg["fields"]) | {"risk_score"} | {f"pct_{d}" for d in cfg.get("detectors", [])}
+    return {name: set(level.frame.columns) | extra for name, level in levels.items()}
 
 
 def available_domains():
