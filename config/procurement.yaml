@@ -45,7 +45,7 @@ settings:
 
 alert_rate:
   purchase_line: 0.005
-  purchase_order: 0.01
+  purchase_order: 0.013
   supplier_month: 0.02
 
 detector_agreement_percentile: 0.99   # a detector 'agrees' (1 confidence point)

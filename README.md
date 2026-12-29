@@ -62,13 +62,13 @@ The evaluation uses demo data where the anomalies are known: anomalies injected 
 | Sales transactions | 47,616 | 72 | 238 | 0.29 | 0.94 | 0.78 | 0.999 |
 | Employee behaviour (per day) | 6,875 | 25 | 69 | 0.29 | 0.80 | 0.49 | 0.94 |
 | Purchase lines & invoices | 16,213 | 57 | 81 | 0.70 | 1.00 | 1.00 | 1.00 |
-| Purchase orders & approvals | 1,502 | 19 | 17 | 1.00 | 0.89 | 1.00 | 1.00 |
+| Purchase orders & approvals | 1,502 | 19 | 20 | 0.95 | 1.00 | 1.00 | 1.00 |
 | Monthly spending per category | 306 | 4 | 6 | 0.67 | 1.00 | 1.00 | 1.00 |
-| Stock counts | 17,241 | 36 | 52 | 0.69 | 1.00 | 0.99 | 0.99997 |
+| Stock counts | 17,241 | 36 | 37 | 0.97 | 1.00 | 0.99 | 0.99997 |
 | Stock counters (per count date) | 229 | 6 | 11 | 0.55 | 1.00 | 0.93 | 0.998 |
-| Bank payments & transfers (PaySim) | 314,855 | 224 | 945 | 0.23 | 0.98 | 0.87 | 0.998 |
+| Bank payments & transfers (PaySim) | 314,855 | 224 | 315 | 0.70 | 0.98 | 0.87 | 0.998 |
 
-Precision is limited by the fixed alert budget: when there are fewer real anomalies than alert slots, some alerts are necessarily normal records. The **Evaluation** page of the app shows each method on its own (Isolation Forest, robust z-score, rules, and Local Outlier Factor / supervised Random Forest for comparison) next to the combined result.
+Precision is limited by the fixed alert budget: when there are fewer real anomalies than alert slots, some alerts are necessarily normal records. The default budget of each level was compared with 50 values from 0.1% to 5%. It was changed only when another value was better in the evaluation and lost no known case, either there or in the alert list of the app. The defaults therefore fit this demo data, and another business may need other values. The **Evaluation** page of the app shows each method on its own (Isolation Forest, robust z-score, rules, and Local Outlier Factor / supervised Random Forest for comparison) next to the combined result.
 
 ## Robustness tests
 

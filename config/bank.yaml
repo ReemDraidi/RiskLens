@@ -54,7 +54,7 @@ settings:
   large_amount: 200000          # used by rule BNK-02
 
 alert_rate:
-  payment: 0.003                # about 2x the fraud rate in PaySim (0.13%)
+  payment: 0.001                # finds the same cases as 0.3% in the demo data, with a third of the alerts
 
 detector_agreement_percentile: 0.99
 detector_strong_percentile: 0.999

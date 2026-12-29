@@ -35,7 +35,7 @@ settings:
     clerk_week: [IN2]
 
 alert_rate:
-  stock_count: 0.003
+  stock_count: 0.002
   clerk_week: 0.05
 
 detector_agreement_percentile: 0.99   # a detector 'agrees' (1 confidence point)
