@@ -57,7 +57,9 @@ DEMO_MODE = (os.environ.get("RISKLENS_DEMO") == "1"
 SAMPLE_NAME = "Sample analysis (demo data)"
 SAVED_ANALYSES = PROJECT_DIR / "demo_data" / "reviewed_analyses.db.gz"   # one reviewed analysis per area
 if DEMO_MODE:   # the demo keeps its own database, apart from the one of a normal installation
-    storage.DB_PATH = PROJECT_DIR / "data" / "online_demo.db"
+    # The name follows the content of the ready analyses, so a new version of them starts a new database.
+    _version = "_" + hashlib.sha1(SAVED_ANALYSES.read_bytes()).hexdigest()[:8] if SAVED_ANALYSES.exists() else ""
+    storage.DB_PATH = PROJECT_DIR / "data" / f"online_demo{_version}.db"
 NOT_MAPPED = "— not mapped —"
 PROFILES = PROJECT_DIR / "data" / "mapping_profiles.json"
 CATEGORY_ORDER = ["High risk", "Policy violation", "Statistical anomaly"]
