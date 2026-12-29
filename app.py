@@ -28,8 +28,9 @@ from fraud_system.pipeline import available_domains, load_config, run_analysis, 
 from fraud_system.rules import validate_rules
 from fraud_system.schema import _norm, auto_map, combine_excel_sheets
 from fraud_system.learning import MIN_EACH_CLASS, learn_from_reviews
-from fraud_system.storage import (REVIEW_STATUSES, delete_run, is_demo_dataset, past_decisions, query,
-                                  save_learned_scores, save_run, update_review)
+from fraud_system import storage
+from fraud_system.storage import (REVIEW_STATUSES, delete_run, is_demo_dataset, load_saved_analyses, past_decisions,
+                                  query, save_learned_scores, save_run, update_review)
 
 PROJECT_DIR = Path(__file__).resolve().parent
 
@@ -54,6 +55,9 @@ DEMO_DATA = {
 DEMO_MODE = (os.environ.get("RISKLENS_DEMO") == "1"
              or all(stem.parent.name == "demo_data" for stem in DEMO_DATA.values()))
 SAMPLE_NAME = "Sample analysis (demo data)"
+SAVED_ANALYSES = PROJECT_DIR / "demo_data" / "reviewed_analyses.db.gz"   # one reviewed analysis per area
+if DEMO_MODE:   # the demo keeps its own database, apart from the one of a normal installation
+    storage.DB_PATH = PROJECT_DIR / "data" / "online_demo.db"
 NOT_MAPPED = "— not mapped —"
 PROFILES = PROJECT_DIR / "data" / "mapping_profiles.json"
 CATEGORY_ORDER = ["High risk", "Policy violation", "Statistical anomaly"]
@@ -176,11 +180,17 @@ def level_name(level):
 # =====================================================================
 def ensure_sample_run():
     """Online demo only: when nobody has run an analysis yet (the hosted database starts empty and
-    is reset when the app sleeps), run the sales demo once so visitors see a labelled example."""
+    is reset when the app sleeps), load the ready analyses with simulated reviews, one per area.
+    Without that file, run the sales demo once so visitors still see a labelled example."""
     if not DEMO_MODE or st.session_state.get("sample_checked"):
         return
     st.session_state["sample_checked"] = True
-    if int(query("SELECT COUNT(*) AS n FROM runs")["n"].iloc[0]) > 0 or not demo_exists("sales"):
+    if int(query("SELECT COUNT(*) AS n FROM runs")["n"].iloc[0]) > 0:
+        return
+    if SAVED_ANALYSES.exists():
+        load_saved_analyses(SAVED_ANALYSES)
+        return
+    if not demo_exists("sales"):
         return
     with st.spinner("Preparing a sample analysis..."):
         df = read_demo(str(DEMO_DATA["sales"]))
@@ -261,7 +271,8 @@ def page_overview():
         b = st.columns([3, 1], vertical_alignment="center")
         with b[0]:
             if run["dataset"] == SAMPLE_NAME:
-                st.caption("This is a sample analysis of demo sales data, to show what RiskLens does.")
+                st.caption("This is a sample analysis of demo data, to show what RiskLens does. Its reviews are "
+                           "simulated from the known answers; choose another area under 'Analysis shown'.")
         with b[1]:
             if st.button("Analyse your own file  →", type="primary", use_container_width=True):
                 st.switch_page(PAGES["new"])

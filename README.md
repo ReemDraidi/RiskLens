@@ -49,7 +49,7 @@ Rules, column names and thresholds for each area are kept in `config/<area>.yaml
 5. **Alert budget**: Each level produces a fixed share of alerts, for example 0.5% of sales transactions and 1% of employee-days. This keeps the review list short enough to check.
 6. **Confidence**: Each check that finds a record unusual adds points. A model ranking it in the top 1% of normal history adds 1 point, and the top 0.1% adds 2. A broken rule adds 1 point, and a policy violation adds 2. **3+ points = High, 2 = Medium, 1 = Low.**
 7. **Explanations**: Every alert lists its reasons in plain language, for example *"Discounts of 25% over the last 7 working days; usual level 6%."*
-8. **Learning from reviews**: Once a reviewer has confirmed at least 3 alerts and rejected at least 3 in an area, a Random Forest is trained on those decisions and moves similar alerts up the list. Decisions from earlier analyses of the same business area are remembered, so a new file starts with this order. Learning changes only the order: no alert is added or removed. The memory is switched off in the shared online demo.
+8. **Learning from reviews**: Once a reviewer has confirmed at least 3 alerts and rejected at least 3 in an area, a Random Forest is trained on those decisions and moves similar alerts up the list. Decisions from earlier analyses of the same business area are remembered, so a new file starts with this order. Learning changes only the order: no alert is added or removed. The memory is switched off in the shared online demo, which opens with one ready analysis per area. The reviews in these analyses are simulated from the known answers, not made by a person.
 
 Results are stored in a local SQLite file (`data/fraud_system.db`), so no database server is needed.
 
@@ -116,7 +116,7 @@ fraud_system/          Detection engine
   learning.py          Learning from reviewer decisions
   storage.py           SQLite storage
 config/                Rules and column names per area (YAML)
-demo_data/             Small demo datasets used by the online demo
+demo_data/             Small demo datasets and ready analyses used by the online demo
 test_inputs/           Test scripts, sample files and test results
 ```
 

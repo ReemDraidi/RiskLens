@@ -3,8 +3,10 @@ SQLite storage: analysis runs, alerts with explanations, reviewer decisions,
 evaluation results and the learning-from-reviews simulation.
 One file (data/fraud_system.db), no server needed.
 """
+import gzip
 import json
 import sqlite3
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -148,6 +150,28 @@ def save_learned_scores(scores):
                     [(float(v), int(k)) for k, v in scores.items()])
     con.commit()
     con.close()
+
+
+def load_saved_analyses(packed):
+    """Online demo: fill an EMPTY database with the ready analyses in `packed` (a gzipped database file).
+    Returns False, and changes nothing, when the database already has analyses."""
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "saved.db"
+        source.write_bytes(gzip.decompress(Path(packed).read_bytes()))
+        con = connect()
+        try:
+            con.execute("ATTACH DATABASE ? AS saved", (str(source),))
+            con.execute("BEGIN IMMEDIATE")      # two visitors at the same moment must not load it twice
+            empty = con.execute("SELECT COUNT(*) FROM main.runs").fetchone()[0] == 0
+            if empty:
+                for table in ("runs", "alerts", "level_summary", "evaluation", "evaluation_by_type",
+                              "learning_curve"):
+                    cols = ", ".join(row[1] for row in con.execute(f"PRAGMA saved.table_info({table})"))
+                    con.execute(f"INSERT INTO main.{table}({cols}) SELECT {cols} FROM saved.{table}")
+            con.commit()
+            return empty
+        finally:
+            con.close()
 
 
 def delete_run(run_id):
