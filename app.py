@@ -645,7 +645,7 @@ def page_alerts():
         st.markdown("#### Your decision")
         note = st.text_area("Note", value=a["review_note"] or "", placeholder="What did you check? (optional)",
                             label_visibility="collapsed", key=f"note_{alert_id}")
-        b = st.columns(3)
+        b = [st.container() for _ in range(3)]   # one below the other, so the full text always fits
         decision = None
         if b[0].button("Confirm fraud", key=f"cf_{alert_id}", use_container_width=True):
             decision = "Confirmed fraud"
